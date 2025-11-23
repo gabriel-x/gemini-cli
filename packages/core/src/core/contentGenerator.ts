@@ -19,9 +19,12 @@ import { loadApiKey } from './apiKeyCredentialStorage.js';
 
 import type { UserTierId } from '../code_assist/types.js';
 import { LoggingContentGenerator } from './loggingContentGenerator.js';
+import { OpenAICompatibleContentGenerator } from './openaiCompatibleGenerator.js';
 import { InstallationManager } from '../utils/installationManager.js';
 import { FakeContentGenerator } from './fakeContentGenerator.js';
 import { RecordingContentGenerator } from './recordingContentGenerator.js';
+import * as fs from 'node:fs';
+import * as path from 'node:path';
 
 /**
  * Interface abstracting the core functionalities for generating content and counting tokens.
@@ -57,6 +60,7 @@ export type ContentGeneratorConfig = {
   vertexai?: boolean;
   authType?: AuthType;
   proxy?: string;
+  baseUrl?: string;
 };
 
 export async function createContentGeneratorConfig(
@@ -71,10 +75,12 @@ export async function createContentGeneratorConfig(
     process.env['GOOGLE_CLOUD_PROJECT_ID'] ||
     undefined;
   const googleCloudLocation = process.env['GOOGLE_CLOUD_LOCATION'] || undefined;
+  const geminiBaseUrl = process.env['GEMINI_BASE_URL'] || undefined;
 
   const contentGeneratorConfig: ContentGeneratorConfig = {
     authType,
     proxy: config?.getProxy(),
+    baseUrl: geminiBaseUrl,
   };
 
   // If we are using Google auth or we are in Cloud Shell, there is nothing else to validate for now
@@ -110,6 +116,19 @@ export async function createContentGenerator(
   gcConfig: Config,
   sessionId?: string,
 ): Promise<ContentGenerator> {
+  const logFile = path.join(process.cwd(), 'debug_factory.log');
+  const log = (msg: string) => {
+    try {
+      fs.appendFileSync(logFile, `[${new Date().toISOString()}] ${msg}\n`);
+    } catch (_e) {
+      void _e;
+    }
+  };
+
+  log(`createContentGenerator called with authType: ${config.authType}`);
+  log(`config.baseUrl: ${config.baseUrl}`);
+  log(`GEMINI_API_COMPAT: ${process.env['GEMINI_API_COMPAT']}`);
+
   const generator = await (async () => {
     if (gcConfig.fakeResponses) {
       return FakeContentGenerator.fromFile(gcConfig.fakeResponses);
@@ -140,6 +159,8 @@ export async function createContentGenerator(
       config.authType === AuthType.USE_VERTEX_AI
     ) {
       let headers: Record<string, string> = { ...baseHeaders };
+      const geminiAuthHeader = process.env['GEMINI_AUTH_HEADER'] || undefined;
+      const geminiAuthScheme = process.env['GEMINI_AUTH_SCHEME'] || undefined;
       if (gcConfig?.getUsageStatisticsEnabled()) {
         const installationManager = new InstallationManager();
         const installationId = installationManager.getInstallationId();
@@ -148,7 +169,32 @@ export async function createContentGenerator(
           'x-gemini-api-privileged-user-id': `${installationId}`,
         };
       }
-      const httpOptions = { headers };
+      if (config.baseUrl && geminiAuthHeader && config.apiKey) {
+        const headerName = geminiAuthHeader.toLowerCase();
+        if (headerName === 'authorization') {
+          const scheme = (geminiAuthScheme || 'Bearer').trim();
+          headers = { ...headers, Authorization: `${scheme} ${config.apiKey}` };
+        } else {
+          headers = { ...headers, [geminiAuthHeader]: `${config.apiKey}` };
+        }
+      }
+      const httpOptions = { headers, baseUrl: config.baseUrl };
+
+      const useOpenAICompat =
+        !!config.baseUrl && process.env['GEMINI_API_COMPAT'] === 'openai';
+
+      log(`useOpenAICompat: ${useOpenAICompat}`);
+
+      if (useOpenAICompat) {
+        log('Using OpenAICompatibleContentGenerator');
+        return new LoggingContentGenerator(
+          new OpenAICompatibleContentGenerator(
+            config.baseUrl as string,
+            headers,
+          ),
+          gcConfig,
+        );
+      }
 
       const googleGenAI = new GoogleGenAI({
         apiKey: config.apiKey === '' ? undefined : config.apiKey,

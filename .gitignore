@@ -55,3 +55,14 @@ gha-creds-*.json
 patch_output.log
 
 .genkit
+backend_response_exact.txt
+calc_hash.cjs
+complete_prompt_formatted.json
+complete_prompt.json
+debug_factory.log
+debug_sse_v2.log
+prompt_request.json
+simple_test.json
+test_after_fix.log
+test_backend_exact.sh
+calc_hash.mjs
