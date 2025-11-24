@@ -90,7 +90,6 @@ export class OpenAICompatibleContentGenerator implements ContentGenerator {
     if (sys && typeof sys === 'string' && sys.trim()) {
       messages.push({ role: 'system', content: sys });
     } else if (sys && typeof sys === 'object') {
-      // @ts-expect-error parts exists on Content
       const parts = (sys as Content).parts;
       if (parts) {
         const text = parts.map((p: Part) => p.text).join('');

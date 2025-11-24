@@ -1,6 +1,6 @@
 {
   "name": "@google/gemini-cli",
-  "version": "0.19.0-nightly.20251120.8e531dc02",
+  "version": "0.19.0-nightly.20251120.8e531dc02-openai.patch",
   "engines": {
     "node": ">=20.0.0"
   },
@@ -8,13 +8,13 @@
   "workspaces": [
     "packages/*"
   ],
-  "private": "true",
+  "private": true,
   "repository": {
     "type": "git",
     "url": "git+https://github.com/google-gemini/gemini-cli.git"
   },
   "config": {
-    "sandboxImageUri": "us-docker.pkg.dev/gemini-code-dev/gemini-cli/sandbox:0.19.0-nightly.20251120.8e531dc02"
+    "sandboxImageUri": "us-docker.pkg.dev/gemini-code-dev/gemini-cli/sandbox:0.19.0-nightly.20251120.8e531dc02-openai.patch"
   },
   "scripts": {
     "start": "cross-env NODE_ENV=development node scripts/start.js",
@@ -54,6 +54,7 @@
     "typecheck": "npm run typecheck --workspaces --if-present",
     "preflight": "npm run clean && npm ci && npm run format && npm run lint:ci && npm run build && npm run typecheck && npm run test:ci",
     "prepare": "husky && npm run bundle",
+    "prepack": "npm run bundle",
     "prepare:package": "node scripts/prepare-package.js",
     "release:version": "node scripts/version.js",
     "telemetry": "node scripts/telemetry.js",
@@ -119,6 +120,7 @@
     "yargs": "^17.7.2"
   },
   "dependencies": {
+    "@google/gemini-cli": "^0.19.0-nightly.20251120.8e531dc02-openai.patch",
     "ink": "npm:@jrichman/ink@6.4.5",
     "latest-version": "^9.0.0",
     "simple-git": "^3.28.0"
