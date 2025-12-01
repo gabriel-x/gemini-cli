@@ -42,6 +42,10 @@
       {
         "label": "Examples",
         "slug": "docs/get-started/examples"
+      },
+      {
+        "label": "OpenAI API Compatibility",
+        "slug": "docs/get-started/openai-compatibility"
       }
     ]
   },
@@ -132,6 +136,10 @@
       {
         "label": "Policy Engine",
         "slug": "docs/core/policy-engine"
+      },
+      {
+        "label": "Tool Description Optimization",
+        "slug": "docs/core/tool-description-optimization"
       }
     ]
   },

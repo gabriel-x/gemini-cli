@@ -46,20 +46,24 @@ const memoryToolSchemaData: FunctionDeclaration = {
 const memoryToolDescription = `
 Saves a specific piece of information or fact to your long-term memory.
 
-Use this tool:
+## When to use
+- When the user explicitly asks you to remember something (e.g., "Remember that I like pineapple on pizza").
+- When the user states a clear, concise fact about themselves or their preferences that seems important for future interactions.
 
-- When the user explicitly asks you to remember something (e.g., "Remember that I like pineapple on pizza", "Please save this: my cat's name is Whiskers").
-- When the user states a clear, concise fact about themselves, their preferences, or their environment that seems important for you to retain for future interactions to provide a more personalized and effective assistance.
-
-Do NOT use this tool:
-
+## When NOT to use
 - To remember conversational context that is only relevant for the current session.
-- To save long, complex, or rambling pieces of text. The fact should be relatively short and to the point.
-- If you are unsure whether the information is a fact worth remembering long-term. If in doubt, you can ask the user, "Should I remember that for you?"
+- To save long, complex, or rambling pieces of text.
+- If you are unsure whether the information is a fact worth remembering long-term.
 
-## Parameters
+## Usage Rules
+- **ALWAYS** call this tool with a JSON object containing a \`fact\` property (REQUIRED).
+- The \`fact\` property **MUST** be a clear, self-contained string statement.
+- The fact should be relatively short and to the point.
 
-- \`fact\` (string, required): The specific fact or piece of information to remember. This should be a clear, self-contained statement. For example, if the user says "My favorite color is blue", the fact would be "My favorite color is blue".`;
+## Example (JSON)
+{
+  "fact": "My favorite color is blue"
+}`;
 
 export const DEFAULT_CONTEXT_FILENAME = 'GEMINI.md';
 export const MEMORY_SECTION_HEADER = '## Gemini Added Memories';

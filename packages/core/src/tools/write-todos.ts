@@ -36,7 +36,7 @@ Use this tool when a request requires multiple distinct steps to complete. It he
 - For tight loops of "test -> fix -> test" where you don't need to track high-level progress.
 
 ## Usage Rules
-- **ALWAYS** call this tool with a JSON object containing a \`todos\` property.
+- **ALWAYS** call this tool with a JSON object containing a \`todos\` (REQUIRED) property.
 - The \`todos\` property **MUST** be an **ARRAY** of objects.
 - Each object in the array must have:
   - \`description\`: A string describing the task.

@@ -196,7 +196,27 @@ export class WebSearchTool extends BaseDeclarativeTool<
     super(
       WebSearchTool.Name,
       'GoogleSearch',
-      'Performs a web search using Google Search (via the Gemini API) and returns the results. This tool is useful for finding information on the internet based on a query.',
+      `Performs a web search for a given \`query\` (REQUIRED) using Google Search (via the Gemini API) and returns the results with citations.
+
+## When to use
+- To find current information not available in training data.
+- To research topics, APIs, libraries, or best practices.
+- To discover recent news, updates, or documentation.
+
+## When NOT to use
+- For fetching content from a specific known URL (use \`web_fetch\` instead).
+- For local file or code searches (use \`grep\`, \`glob\`, or \`read_file\`).
+- When information may be in training data.
+
+## Usage Rules
+- **ALWAYS** call this tool with a JSON object containing a \`query\` property (REQUIRED).
+- The \`query\` property **MUST** be a non-empty string representing the search query.
+- Results include grounded citations showing source URLs.
+
+## Example (JSON)
+{
+  "query": "TypeScript async/await best practices 2024"
+}`,
       Kind.Search,
       {
         type: 'object',

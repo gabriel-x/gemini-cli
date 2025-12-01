@@ -576,7 +576,29 @@ export class GrepTool extends BaseDeclarativeTool<GrepToolParams, ToolResult> {
     super(
       GrepTool.Name,
       'SearchText',
-      'Searches for a regular expression pattern within the content of files in a specified directory (or current working directory). Can filter files by a glob pattern. Returns the lines containing matches, along with their file paths and line numbers.',
+      `Searches for a regular expression \`pattern\` (REQUIRED) within the content of files in a specified directory. Can filter files by a glob pattern. Returns matching lines with file paths and line numbers.
+      
+## When to use
+- To search for text patterns within file contents when \`ripgrep\` is not available.
+- To find occurrences of a string or regex across a directory.
+
+## When NOT to use
+- If \`ripgrep\` is available (use \`search_file_content\` instead for better performance).
+- For finding files by name (use \`glob\` instead).
+- For reading entire file contents (use \`read_file\` instead).
+
+## Usage Rules
+- **ALWAYS** call this tool with a JSON object containing a \`pattern\` property (REQUIRED).
+- The \`pattern\` property **MUST** be a valid regular expression string.
+- **OPTIONAL** parameters:
+  - \`dir_path\`: Directory to search within (defaults to current directory).
+  - \`include\`: Glob pattern to filter files (e.g., '*.js').
+
+## Example (JSON)
+{
+  "pattern": "function\\\\s+myFunction",
+  "include": "*.ts"
+}`,
       Kind.Search,
       {
         properties: {

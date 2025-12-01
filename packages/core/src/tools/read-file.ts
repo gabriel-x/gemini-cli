@@ -154,7 +154,38 @@ export class ReadFileTool extends BaseDeclarativeTool<
     super(
       ReadFileTool.Name,
       'ReadFile',
-      `Reads and returns the content of a specified file. If the file is large, the content will be truncated. The tool's response will clearly indicate if truncation has occurred and will provide details on how to read more of the file using the 'offset' and 'limit' parameters. Handles text, images (PNG, JPG, GIF, WEBP, SVG, BMP), and PDF files. For text files, it can read specific line ranges.`,
+      `Reads and returns the content of a single specified file. Handles text, images (PNG, JPG, GIF, WEBP, SVG, BMP), and PDF files. For text files, it can read specific line ranges.
+
+## When to use
+- To read and inspect file contents before making edits.
+- To examine source code, configuration files, or documentation.
+- To paginate through large files using \`offset\` and \`limit\`.
+- To view images or PDF files (returned as inline data).
+
+## When NOT to use
+- For reading multiple files at once (use \`read_many_files\` instead).
+- For listing directory contents (use \`ls\` or \`glob\` instead).
+- For searching file contents (use \`grep\` instead).
+
+## Usage Rules
+- **ALWAYS** call this tool with a JSON object containing a \`file_path\` property (REQUIRED).
+- The \`file_path\` property **MUST** be a string representing the path to the file.
+- **OPTIONAL** parameters:
+  - \`offset\`: 0-based line number to start reading from (for text files only). Requires \`limit\` to be set.
+  - \`limit\`: Maximum number of lines to read (for text files only). Use with \`offset\` to paginate.
+- If the file is large, the content will be truncated. The response will indicate truncation and suggest using \`offset\`/\`limit\` for pagination.
+
+## Example (JSON)
+{
+  "file_path": "src/index.ts"
+}
+
+Or with pagination:
+{
+  "file_path": "src/large-file.ts",
+  "offset": 100,
+  "limit": 50
+}`,
       Kind.Read,
       {
         properties: {

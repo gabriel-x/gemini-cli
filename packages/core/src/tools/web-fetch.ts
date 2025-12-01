@@ -392,7 +392,34 @@ export class WebFetchTool extends BaseDeclarativeTool<
     super(
       WebFetchTool.Name,
       'WebFetch',
-      "Processes content from URL(s), including local and private network addresses (e.g., localhost), embedded in a prompt. Include up to 20 URLs and instructions (e.g., summarize, extract specific data) directly in the 'prompt' parameter.",
+      `Processes content from URL(s), including local and private network addresses (e.g., localhost), embedded in a prompt.
+
+## When to use
+- To fetch and process content from a specific known URL.
+- To extract data from web pages, documentation, or APIs.
+- To summarize or analyze web content.
+- To access localhost or private network URLs.
+
+## When NOT to use
+- For searching the web (use \`web_search\` instead).
+- For local file access (use \`read_file\` or \`read_many_files\`).
+
+## Usage Rules
+- **ALWAYS** call this tool with a JSON object containing a \`prompt\` property (REQUIRED).
+- The \`prompt\` property **MUST** be a non-empty string containing:
+  - Up to 20 URLs (must start with "http://" or "https://")
+  - Instructions on how to process the content (e.g., "summarize", "extract key points")
+- All URLs must be complete and valid with proper protocol and hostname.
+
+## Example (JSON)
+{
+  "prompt": "Summarize https://example.com/article and list the main points"
+}
+
+Or with multiple URLs:
+{
+  "prompt": "Compare the content from https://site1.com and https://site2.com"
+}`,
       Kind.Fetch,
       {
         properties: {

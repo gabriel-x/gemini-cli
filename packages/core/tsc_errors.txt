@@ -1,0 +1,3 @@
+src/core/openaiCompatibleGenerator.test.ts(482,11): error TS2353: Object literal may only specify known properties, and 'role' does not exist in type 'Part'.
+src/core/openaiCompatibleGenerator.test.ts(484,11): error TS2353: Object literal may only specify known properties, and 'role' does not exist in type 'Part'.
+src/core/openaiCompatibleGenerator.test.ts(506,11): error TS2353: Object literal may only specify known properties, and 'role' does not exist in type 'Part'.

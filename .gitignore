@@ -61,3 +61,4 @@ complete_prompt.json
 debug_factory.log
 debug_sse_v2.log
 *.tgz
+docs/DOCUMENTATION_UPDATE_SUMMARY.md

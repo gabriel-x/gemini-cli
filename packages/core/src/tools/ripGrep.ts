@@ -487,7 +487,45 @@ export class RipGrepTool extends BaseDeclarativeTool<
     super(
       RipGrepTool.Name,
       'SearchText',
-      'FAST, optimized search powered by `ripgrep`. PREFERRED over standard `run_shell_command("grep ...")` due to better performance and automatic output limiting (max 20k matches).',
+      `FAST, optimized search powered by \`ripgrep\`. Searches for a specified text \`pattern\` (REQUIRED) in files. PREFERRED over standard \`run_shell_command("grep ...")\` due to better performance and automatic output limiting (max 20k matches).
+
+## When to use
+- To search for text patterns within file contents.
+- To find all occurrences of a function, variable, or string across a codebase.
+- To locate code using regular expressions or literal strings.
+- To examine code context around matches for better understanding.
+
+## When NOT to use
+- For finding files by name (use \`glob\` instead).
+- For listing directory contents (use \`ls\` instead).
+- For reading entire file contents (use \`read_file\` instead).
+
+## Usage Rules
+- **ALWAYS** call this tool with a JSON object containing a \`pattern\` property (REQUIRED).
+- The \`pattern\` property **MUST** be a string (regex by default, or literal if \`fixed_strings\`=true).
+- **OPTIONAL** parameters (8 total):
+  - \`dir_path\`: Directory or file to search (defaults to current directory).
+  - \`include\`: Glob pattern to filter files (e.g., '*.ts', 'src/**').
+  - \`case_sensitive\`: Boolean, defaults to false.
+  - \`fixed_strings\`: Treat pattern as literal string if true, defaults to false.
+  - \`context\`: Number of lines around matches to show.
+  - \`before\`: Number of lines before matches.
+  - \`after\`: Number of lines after matches.
+  - \`no_ignore\`: Search ignored files if true, defaults to false.
+- Results limited to 20,000 matches for performance.
+
+## Example (JSON)
+{
+  "pattern": "TODO",
+  "fixed_strings": true
+}
+
+Or with file filter:
+{
+  "pattern": "\\\\bfunction\\\\s+\\\\w+",
+  "include": "src/**/*.ts",
+  "context": 2
+}`,
       Kind.Search,
       {
         properties: {

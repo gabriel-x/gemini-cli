@@ -345,25 +345,49 @@ export class ShellToolInvocation extends BaseToolInvocation<
 }
 
 function getShellToolDescription(): string {
-  const returnedInfo = `
+  const isWindows = os.platform() === 'win32';
 
-      The following information is returned:
+  const executor = isWindows
+    ? '`powershell.exe -NoProfile -Command <command>`'
+    : '`bash -c <command>`';
 
-      Command: Executed command.
-      Directory: Directory where command was executed, or \`(root)\`.
-      Stdout: Output on stdout stream. Can be \`(empty)\` or partial on error and for any unwaited background processes.
-      Stderr: Output on stderr stream. Can be \`(empty)\` or partial on error and for any unwaited background processes.
-      Error: Error or \`(none)\` if no error was reported for the subprocess.
-      Exit Code: Exit code or \`(none)\` if terminated by signal.
-      Signal: Signal number or \`(none)\` if no signal was received.
-      Background PIDs: List of background processes started or \`(none)\`.
-      Process Group PGID: Process group started or \`(none)\``;
+  const backgroundProcessInfo = isWindows
+    ? 'PowerShell constructs such as `Start-Process -NoNewWindow` or `Start-Job`'
+    : '`&` (ampersand)';
 
-  if (os.platform() === 'win32') {
-    return `This tool executes a given shell command as \`powershell.exe -NoProfile -Command <command>\`. Command can start background processes using PowerShell constructs such as \`Start-Process -NoNewWindow\` or \`Start-Job\`.${returnedInfo}`;
-  } else {
-    return `This tool executes a given shell command as \`bash -c <command>\`. Command can start background processes using \`&\`. Command is executed as a subprocess that leads its own process group. Command process group can be terminated as \`kill -- -PGID\` or signaled as \`kill -s SIGNAL -- -PGID\`.${returnedInfo}`;
-  }
+  return `Executes shell commands as ${executor}. Can start background processes${isWindows ? '' : ' and manage process groups'}.
+
+## When to use
+- To run system commands (npm, git, build tools, etc.).
+- To execute scripts or batch operations.
+- To check system state or environment.
+- To start background processes or services.
+
+## When NOT to use
+- For file operations (use \`read_file\`, \`write_file\`, \`edit\` instead).
+- For searching code (use \`grep\` instead).
+- For simple file listing (use \`ls\` or \`glob\` instead).
+
+## Usage Rules
+- **ALWAYS** call with 2 REQUIRED parameters: \`command\` and \`description\`.
+- \`command\`: Exact ${isWindows ? 'PowerShell' : 'bash'} command to execute.
+- \`description\`: Human-readable explanation of what the command does.
+- **OPTIONAL** parameter: \`dir_path\` - working directory for command execution.
+- Background processes can be started using ${backgroundProcessInfo}.${isWindows ? '' : '\n- Process group can be terminated as `kill -- -PGID`.'}
+- Returns: Command, Directory, Stdout, Stderr, Error, Exit Code, Signal${isWindows ? '' : ', Background PIDs, Process Group PGID'}.
+
+## Example (JSON)
+{
+  "command": "npm test",
+  "description": "Run project tests"
+}
+
+Or with custom directory:
+{
+  "command": "git status",
+  "description": "Check git repository status",
+  "dir_path": "src"
+}`;
 }
 
 function getCommandDescription(): string {

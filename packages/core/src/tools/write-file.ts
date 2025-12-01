@@ -409,9 +409,29 @@ export class WriteFileTool
     super(
       WriteFileTool.Name,
       'WriteFile',
-      `Writes content to a specified file in the local filesystem.
+      `Writes content to a specified file in the local filesystem. Creates a new file or completely overwrites an existing file.
 
-      The user has the ability to modify \`content\`. If modified, this will be stated in the response.`,
+## When to use
+- To create a new file with specific content.
+- To completely rewrite an existing file with new content.
+- To generate configuration files, documentation, or source files from scratch.
+
+## When NOT to use
+- For modifying part of an existing file (use \`edit\` tool instead for targeted replacements).
+- For appending to a file (use \`edit\` tool to add content).
+- For making surgical edits to existing code (use \`edit\` or \`smart_edit\` instead).
+
+## Usage Rules
+- **ALWAYS** call this tool with a JSON object containing \`file_path\` and \`content\` properties (both REQUIRED).
+- The \`file_path\` property **MUST** be a string representing the path to the file.
+- The \`content\` property **MUST** be a string containing the complete file content to write.
+- The user has the ability to modify the \`content\` before it is written. If modified, this will be stated in the response.
+
+## Example (JSON)
+{
+  "file_path": "config/new-config.json",
+  "content": "{\\n  \\"setting\\": \\"value\\"\\n}"
+}`,
       Kind.Edit,
       {
         properties: {

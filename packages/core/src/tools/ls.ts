@@ -264,7 +264,36 @@ export class LSTool extends BaseDeclarativeTool<LSToolParams, ToolResult> {
     super(
       LSTool.Name,
       'ReadFolder',
-      'Lists the names of files and subdirectories directly within a specified directory path. Can optionally ignore entries matching provided glob patterns.',
+      `Lists the names of files and subdirectories directly within a specified directory path. Returns names sorted with directories first, then alphabetically.
+
+## When to use
+- To explore the structure of a directory.
+- To see what files and subdirectories are in a specific folder.
+- To understand project organization.
+
+## When NOT to use
+- For recursive file searches (use \`glob\` instead).
+- For searching file contents (use \`grep\` instead).
+- For reading file contents (use \`read_file\` instead).
+
+## Usage Rules
+- **ALWAYS** call this tool with a JSON object containing a \`dir_path\` property (REQUIRED).
+- The \`dir_path\` property **MUST** be a string representing the directory path.
+- **OPTIONAL** parameters:
+  - \`ignore\`: Array of glob patterns to exclude from listing.
+  - \`file_filtering_options\`: Object with \`respect_git_ignore\` and \`respect_gemini_ignore\` booleans.
+- Results show directories with [DIR] prefix, sorted directory-first then alphabetically.
+
+## Example (JSON)
+{
+  "dir_path": "src"
+}
+
+Or with ignore patterns:
+{
+  "dir_path": ".",
+  "ignore": ["*.log", "temp*"]
+}`,
       Kind.Search,
       {
         properties: {

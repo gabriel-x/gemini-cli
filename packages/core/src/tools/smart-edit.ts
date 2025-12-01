@@ -854,24 +854,44 @@ export class SmartEditTool
     super(
       SmartEditTool.Name,
       'Edit',
-      `Replaces text within a file. By default, replaces a single occurrence, but can replace multiple occurrences when \`expected_replacements\` is specified. This tool requires providing significant context around the change to ensure precise targeting. Always use the ${READ_FILE_TOOL_NAME} tool to examine the file's current content before attempting a text replacement.
-      
-      The user has the ability to modify the \`new_string\` content. If modified, this will be stated in the response.
-      
-      Expectation for required parameters:
-      1. \`old_string\` MUST be the exact literal text to replace (including all whitespace, indentation, newlines, and surrounding code etc.).
-      2. \`new_string\` MUST be the exact literal text to replace \`old_string\` with (also including all whitespace, indentation, newlines, and surrounding code etc.). Ensure the resulting code is correct and idiomatic and that \`old_string\` and \`new_string\` are different.
-      3. \`instruction\` is the detailed instruction of what needs to be changed. It is important to Make it specific and detailed so developers or large language models can understand what needs to be changed and perform the changes on their own if necessary. 
-      4. NEVER escape \`old_string\` or \`new_string\`, that would break the exact literal text requirement.
-      **Important:** If ANY of the above are not satisfied, the tool will fail. CRITICAL for \`old_string\`: Must uniquely identify the single instance to change. Include at least 3 lines of context BEFORE and AFTER the target text, matching whitespace and indentation precisely. If this string matches multiple locations, or does not match exactly, the tool will fail.
-      5. Prefer to break down complex and long changes into multiple smaller atomic calls to this tool. Always check the content of the file after changes or not finding a string to match.
-      **Multiple replacements:** Set \`expected_replacements\` to the number of occurrences you want to replace. The tool will replace ALL occurrences that match \`old_string\` exactly. Ensure the number of replacements matches your expectation.`,
+      `Replaces text within a file using exact string matching with intelligent fallback. By default, replaces a single occurrence, but can replace multiple when \`expected_replacements\` is specified.
+
+## When to use
+- To make precise edits to existing files.
+- To replace specific code blocks, functions, or text.
+- When you know the exact text to replace.
+- When you want automatic error correction if exact match fails.
+
+## When NOT to use
+- For creating new files from scratch (use \`write_file\` instead).
+- When you don't know the exact current content (read file first with \`read_file\`).
+- For complex multi-file refactoring (break into multiple edit calls).
+
+## Usage Rules
+- **ALWAYS** call this tool with 4 REQUIRED parameters: \`file_path\`, \`instruction\`, \`old_string\`, \`new_string\`.
+- \`file_path\`: Path to the file to modify.
+- \`instruction\`: Clear semantic instruction explaining the change goal.
+- \`old_string\`: EXACT literal text to replace (including whitespace, indentation, newlines).
+  - CRITICAL: Include 3+ lines of context BEFORE and AFTER to uniquely identify the location.
+  - NEVER escape the string - use exact literal text.
+- \`new_string\`: EXACT literal text to insert as replacement.
+  - NEVER escape the string - use exact literal text.
+- **OPTIONAL** parameter: \`expected_replacements\` (defaults to 1).
+- User can modify \`new_string\` content before execution.
+- Tool attempts automatic correction if exact match fails.
+
+## Example (JSON)
+{
+  "file_path": "src/example.ts",
+  "instruction": "Update function name from oldFunc to newFunc",
+  "old_string": "function oldFunc() {\\\\n  return 'old';\\\\n}",
+  "new_string": "function newFunc() {\\\\n  return 'new';\\\\n}"
+}`,
       Kind.Edit,
       {
         properties: {
           file_path: {
             description: 'The path to the file to modify.',
-            type: 'string',
           },
           instruction: {
             description: `A clear, semantic instruction for the code change, acting as a high-quality prompt for an expert LLM assistant. It must be self-contained and explain the goal of the change.

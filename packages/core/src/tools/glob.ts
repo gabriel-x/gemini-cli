@@ -267,7 +267,38 @@ export class GlobTool extends BaseDeclarativeTool<GlobToolParams, ToolResult> {
     super(
       GlobTool.Name,
       'FindFiles',
-      'Efficiently finds files matching specific glob patterns (e.g., `src/**/*.ts`, `**/*.md`), returning absolute paths sorted by modification time (newest first). Ideal for quickly locating files based on their name or path structure, especially in large codebases.',
+      `Efficiently finds files by name matching a specific glob \`pattern\` (REQUIRED) (e.g., \`src/**/*.ts\`, \`**/*.md\`), returning absolute paths sorted by modification time (newest first).
+
+## When to use
+- To find files matching a specific pattern across directories.
+- To locate all files with a certain extension or naming convention.
+- To discover recently modified files in large codebases.
+
+## When NOT to use
+- For listing contents of a single directory (use \`ls\` instead).
+- For searching file contents (use \`grep\` instead).
+- For reading file contents (use \`read_file\` instead).
+
+## Usage Rules
+- **ALWAYS** call this tool with a JSON object containing a \`pattern\` property (REQUIRED).
+- The \`pattern\` property **MUST** be a string glob pattern (e.g., '**/*.py', 'docs/*.md').
+- **OPTIONAL** parameters:
+  - \`dir_path\`: Directory to search within (defaults to workspace root).
+  - \`case_sensitive\`: Whether search is case-sensitive (defaults to false).
+  - \`respect_git_ignore\`: Honor .gitignore patterns (defaults to true).
+  - \`respect_gemini_ignore\`: Honor .geminiignore patterns (defaults to true).
+- Results are sorted by modification time (newest first).
+
+## Example (JSON)
+{
+  "pattern": "**/*.ts"
+}
+
+Or with directory filter:
+{
+  "pattern": "*.md",
+  "dir_path": "docs"
+}`,
       Kind.Search,
       {
         properties: {

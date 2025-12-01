@@ -15,7 +15,7 @@ import type {
   Content,
   Tool,
   Part,
-  FunctionCall, // Add this
+  FunctionCall,
 } from '@google/genai';
 import { FinishReason } from '@google/genai';
 
@@ -23,12 +23,16 @@ import type { ContentGenerator } from './contentGenerator.js';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 
+// Extend Part to include thought_signature if not already present
+type ExtendedPart = Part & { thought_signature?: unknown };
+
 type OpenAIMessage = {
   role: 'user' | 'assistant' | 'system' | 'tool';
   content?: string | null;
   tool_calls?: OpenAIToolCall[];
   tool_call_id?: string;
   name?: string;
+  extra_content?: unknown; // For text thought signatures
 };
 
 type OpenAIToolCall = {
@@ -38,7 +42,7 @@ type OpenAIToolCall = {
     name: string;
     arguments: string;
   };
-  provider_specific_fields?: unknown;
+  extra_content?: unknown; // For function thought signatures
 };
 
 type OpenAITool = {
@@ -72,8 +76,10 @@ type OpenAIChatResponse = {
       role?: string;
       content?: string | null;
       tool_calls?: OpenAIToolCall[];
+      extra_content?: unknown;
     };
     finish_reason?: string;
+    extra_content?: unknown; // Sometimes at choice level
   }>;
   usage?: OpenAIUsage;
 };
@@ -83,6 +89,22 @@ export class OpenAICompatibleContentGenerator implements ContentGenerator {
     private readonly baseUrl: string,
     private readonly headers: Record<string, string>,
   ) {}
+
+  /**
+   * Generates a dummy thought signature for backend compatibility.
+   * Used when the backend doesn't send extra_content but requires it in requests.
+   * Uses official documented dummy value.
+   */
+  private static generateDummySignature(
+    _toolCallId: string,
+    _functionName: string,
+  ): unknown {
+    return {
+      google: {
+        thought_signature: 'skip_thought_signature_validator',
+      },
+    };
+  }
 
   private toOpenAIMessages(req: GenerateContentParameters): OpenAIMessage[] {
     const messages: OpenAIMessage[] = [];
@@ -108,17 +130,23 @@ export class OpenAICompatibleContentGenerator implements ContentGenerator {
         messages.push({
           role: 'assistant',
           content: null,
-          tool_calls: functionCalls.map((fc) => ({
-            id: `call_${fc.name}_${Date.now()}`, // OpenAI requires an ID, but Gemini history might not have it preserved perfectly.
-            type: 'function',
-            function: {
-              name: fc.name || 'unknown', // Ensure name is a string
-              arguments: JSON.stringify(fc.args),
-            },
-            provider_specific_fields: (
-              fc as unknown as { provider_specific_fields?: unknown }
-            ).provider_specific_fields,
-          })),
+          tool_calls: functionCalls.map((fc) => {
+            // Try to recover the original tool call ID from metadata
+            const storedId = (fc as unknown as { _toolCallId?: string })
+              ._toolCallId;
+            const id = storedId || `call_${fc.name}_${Date.now()}`;
+            return {
+              id,
+              type: 'function',
+              function: {
+                name: fc.name || 'unknown',
+                arguments: JSON.stringify(fc.args),
+              },
+              extra_content: (
+                fc as unknown as { provider_specific_fields?: unknown }
+              ).provider_specific_fields,
+            };
+          }),
         });
         continue;
       }
@@ -132,14 +160,7 @@ export class OpenAICompatibleContentGenerator implements ContentGenerator {
         for (const fr of functionResponses) {
           messages.push({
             role: 'tool',
-            tool_call_id: `call_${fr.name}_${Date.now()}`, // This is a guess since we don't store IDs in Gemini format. Ideally we should, but for now this might work if the model is stateless enough or lenient.
-            // Actually, OpenAI is strict about tool_call_id matching.
-            // Since we can't recover the exact ID from Gemini's history (which doesn't store it),
-            // we might have issues with complex history.
-            // However, for immediate interaction, we just need to ensure the structure is correct.
-            // A better approach for history would be to try to correlate, but let's start with this.
-            // Note: If the previous message was an assistant message with tool_calls, we should try to match IDs if possible.
-            // But here we are iterating linearly.
+            tool_call_id: `call_${fr.name}_${Date.now()}`,
             name: fr.name,
             content: JSON.stringify(fr.response),
           });
@@ -149,34 +170,68 @@ export class OpenAICompatibleContentGenerator implements ContentGenerator {
 
       // Handle text content
       let text = '';
+      let extraContent: unknown | undefined;
       const parts = Array.isArray(c.parts) ? c.parts : [];
       for (const p of parts) {
         if (typeof p?.text === 'string') {
           text += p.text;
         }
+        // Check for thought_signature in Part
+        if ((p as ExtendedPart).thought_signature) {
+          extraContent = (p as ExtendedPart).thought_signature;
+        }
       }
-      if (text || parts.length === 0) {
-        // Allow empty message if it's just a placeholder? No, OpenAI dislikes empty content usually.
-        messages.push({ role, content: text });
+      if (text || parts.length === 0 || extraContent) {
+        const msg: OpenAIMessage = { role, content: text };
+        if (extraContent) {
+          msg.extra_content = extraContent;
+        }
+        messages.push(msg);
       }
     }
 
     // Fix up tool_call_ids in history if possible.
-    // We generated random IDs for tool_calls and tool responses.
-    // We need them to match.
-    // Iterate backwards to find tool responses and match them with preceding tool calls.
+    // Fix up tool_call_ids in history if possible.
+    // We need to track which tool calls have been "claimed" to avoid duplicates.
+    // Since we iterate backwards, we should match the *last* available tool call for a given name.
+
+    // Map of Assistant Message Index -> Set of used tool_call_ids
+    const usedToolCallIds = new Map<number, Set<string>>();
+
     for (let i = messages.length - 1; i >= 0; i--) {
       if (messages[i].role === 'tool') {
         const toolName = messages[i].name;
-        // Search backwards for the assistant message that called this tool
         for (let j = i - 1; j >= 0; j--) {
           if (messages[j].role === 'assistant' && messages[j].tool_calls) {
-            const matchingCall = messages[j].tool_calls?.find(
+            // Get the set of used IDs for this assistant message
+            if (!usedToolCallIds.has(j)) {
+              usedToolCallIds.set(j, new Set());
+            }
+            const usedIds = usedToolCallIds.get(j)!;
+
+            // Find all matching calls
+            const matchingCalls = messages[j].tool_calls?.filter(
               (tc) => tc.function.name === toolName,
             );
-            if (matchingCall) {
-              messages[i].tool_call_id = matchingCall.id;
-              break;
+
+            if (matchingCalls && matchingCalls.length > 0) {
+              // Find the last one that hasn't been used yet
+              // We iterate backwards through matchingCalls to align with the backwards iteration of messages
+              // (assuming responses are in same order as calls: Call1, Call2 -> Resp1, Resp2.
+              //  We see Resp2 first. We should pick Call2.)
+              let selectedCall = null;
+              for (let k = matchingCalls.length - 1; k >= 0; k--) {
+                if (!usedIds.has(matchingCalls[k].id)) {
+                  selectedCall = matchingCalls[k];
+                  break;
+                }
+              }
+
+              if (selectedCall) {
+                messages[i].tool_call_id = selectedCall.id;
+                usedIds.add(selectedCall.id);
+                break; // Found the match for this tool response
+              }
             }
           }
         }
@@ -188,13 +243,9 @@ export class OpenAICompatibleContentGenerator implements ContentGenerator {
 
   private toToolArray(toolsUnion: unknown | undefined): Tool[] | undefined {
     if (!toolsUnion) return undefined;
-
-    // If it's already an array, return it
     if (Array.isArray(toolsUnion)) {
       return toolsUnion as Tool[];
     }
-
-    // If it's a single Tool object, wrap it in an array
     if (
       typeof toolsUnion === 'object' &&
       toolsUnion !== null &&
@@ -202,7 +253,6 @@ export class OpenAICompatibleContentGenerator implements ContentGenerator {
     ) {
       return [toolsUnion as Tool];
     }
-
     return undefined;
   }
 
@@ -245,13 +295,40 @@ export class OpenAICompatibleContentGenerator implements ContentGenerator {
       parts.push({ text: fullText });
     }
 
+    // Handle text thought signature
+    const textExtraContent = message?.extra_content || choice?.extra_content;
+    if (textExtraContent) {
+      // If we already have a text part, attach it there, otherwise create one
+      if (parts.length > 0 && parts[0].text !== undefined) {
+        (parts[0] as ExtendedPart).thought_signature = textExtraContent;
+      } else {
+        parts.push({
+          text: '',
+          thought_signature: textExtraContent,
+        } as ExtendedPart);
+      }
+    }
+
     if (message?.tool_calls) {
       for (const tc of message.tool_calls) {
+        const fc: FunctionCall = {
+          name: tc.function.name,
+          args: JSON.parse(tc.function.arguments),
+        };
+        // Store the tool call ID for reuse in history
+        (fc as unknown as { _toolCallId?: string })._toolCallId = tc.id;
+        // Use provided extra_content or generate dummy signature as workaround
+        const signature =
+          tc.extra_content ||
+          OpenAICompatibleContentGenerator.generateDummySignature(
+            tc.id,
+            tc.function.name,
+          );
+        (
+          fc as unknown as { provider_specific_fields?: unknown }
+        ).provider_specific_fields = signature;
         parts.push({
-          functionCall: {
-            name: tc.function.name,
-            args: JSON.parse(tc.function.arguments),
-          },
+          functionCall: fc,
         });
       }
     }
@@ -262,7 +339,7 @@ export class OpenAICompatibleContentGenerator implements ContentGenerator {
       candidates: [
         {
           content: { role: 'model', parts },
-          finishReason: FinishReason.STOP, // Map OpenAI finish_reason if needed
+          finishReason: FinishReason.STOP,
         },
       ],
       usageMetadata: usage,
@@ -284,7 +361,7 @@ export class OpenAICompatibleContentGenerator implements ContentGenerator {
       tools,
       stream: false,
       temperature: req.config?.temperature,
-      max_tokens: 4096, // Reserve sufficient tokens for output generation
+      max_tokens: 4096,
     };
 
     const res = await fetch(`${this.baseUrl}/chat/completions`, {
@@ -321,27 +398,19 @@ export class OpenAICompatibleContentGenerator implements ContentGenerator {
     log('generateContentStream called');
 
     const messages = this.toOpenAIMessages(req);
-    log(`req.config?.tools value: ${JSON.stringify(req.config?.tools)}`);
     const toolsArray = this.toToolArray(req.config?.tools);
-    log(`toolsArray after toToolArray: ${JSON.stringify(toolsArray)}`);
     const tools = this.toOpenAITools(toolsArray);
-    log(`tools after toOpenAITools: ${JSON.stringify(tools)}`);
 
     const body: OpenAIChatRequest = {
       model: (process.env['OPENAI_MODEL'] || req.model) as string,
       messages,
       tools,
-      // Support OPENAI_TOOL_CHOICE env var to control tool calling behavior
-      // - undefined (default): omit tool_choice, let backend decide
-      // - 'none': disable tool calling
-      // - 'auto': auto tool calling (requires backend support)
-      // - 'required': force tool calling
       ...(process.env['OPENAI_TOOL_CHOICE'] && {
         tool_choice: process.env['OPENAI_TOOL_CHOICE'],
       }),
       stream: true,
       temperature: req.config?.temperature,
-      max_tokens: 4096, // Reserve sufficient tokens for output generation
+      max_tokens: 4096,
     };
 
     log(`Request body: ${JSON.stringify(body)}`);
@@ -357,8 +426,6 @@ export class OpenAICompatibleContentGenerator implements ContentGenerator {
       log(`Fetch error: ${e}`);
       throw e;
     }
-
-    log(`Response status: ${res.status} ${res.statusText}`);
 
     if (!res.ok) {
       const errText = await res.text();
@@ -384,9 +451,10 @@ export class OpenAICompatibleContentGenerator implements ContentGenerator {
           id: string;
           name: string;
           arguments: string;
-          provider_specific_fields?: unknown;
+          extra_content?: unknown;
         }
       >();
+      let pendingTextExtraContent: unknown | undefined;
 
       // Helper generator to process a single line
       async function* processLine(
@@ -413,18 +481,61 @@ export class OpenAICompatibleContentGenerator implements ContentGenerator {
 
           const delta = choice.delta;
           const finishReason = choice.finish_reason;
+          const choiceExtraContent = choice.extra_content; // Sometimes here
 
           // Track if we yield anything for this message
           let yieldedContent = false;
 
+          // Handle text extra content (thought signature)
+          if (delta?.extra_content) {
+            pendingTextExtraContent = delta.extra_content;
+          }
+          if (choiceExtraContent) {
+            pendingTextExtraContent = choiceExtraContent;
+          }
+
           if (delta?.content) {
             log(`Yielding text content: "${delta.content}"`);
+            const part: ExtendedPart = { text: delta.content };
+            // If we have pending extra content, attach it to this chunk or yield it separately?
+            // Usually thought signature comes at the end or beginning.
+            // If we attach it to every chunk it might be redundant but safe.
+            // Better: if we have it, attach it.
+            if (pendingTextExtraContent) {
+              part.thought_signature = pendingTextExtraContent;
+              // Don't clear it, as we might want to ensure it persists if there are multiple chunks?
+              // Actually, if it's a stream, we probably only need to send it once or on the final chunk.
+              // But since we don't know which is final until finishReason, let's attach it if present.
+            }
             yield {
               candidates: [
                 {
                   content: {
                     role: 'model',
-                    parts: [{ text: delta.content }],
+                    parts: [part],
+                  },
+                },
+              ],
+            } as GenerateContentResponse;
+            yieldedContent = true;
+          } else if (
+            pendingTextExtraContent &&
+            !delta?.tool_calls &&
+            finishReason
+          ) {
+            // If we have extra content but no text content in this chunk, and it's finishing, yield it.
+            log(`Yielding standalone thought signature`);
+            yield {
+              candidates: [
+                {
+                  content: {
+                    role: 'model',
+                    parts: [
+                      {
+                        text: '',
+                        thought_signature: pendingTextExtraContent,
+                      } as ExtendedPart,
+                    ],
                   },
                 },
               ],
@@ -448,8 +559,16 @@ export class OpenAICompatibleContentGenerator implements ContentGenerator {
               if (tc.function?.name) current.name += tc.function.name;
               if (tc.function?.arguments)
                 current.arguments += tc.function.arguments;
-              if (tc.provider_specific_fields) {
-                current.provider_specific_fields = tc.provider_specific_fields;
+              // Always set extra_content, use provided or generate dummy
+              if (tc.extra_content) {
+                current.extra_content = tc.extra_content;
+              } else if (current.id && current.name) {
+                // Generate dummy signature when streaming completes and we have full ID/name
+                current.extra_content =
+                  OpenAICompatibleContentGenerator.generateDummySignature(
+                    current.id,
+                    current.name,
+                  );
               }
             }
           }
@@ -484,10 +603,13 @@ export class OpenAICompatibleContentGenerator implements ContentGenerator {
               name: toolCall.name,
               args: JSON.parse(toolCall.arguments),
             };
-            if (toolCall.provider_specific_fields) {
+            // Store the tool call ID for reuse in history
+            (fc as unknown as { _toolCallId?: string })._toolCallId =
+              toolCall.id;
+            if (toolCall.extra_content) {
               (
                 fc as unknown as { provider_specific_fields?: unknown }
-              ).provider_specific_fields = toolCall.provider_specific_fields;
+              ).provider_specific_fields = toolCall.extra_content;
             }
             parts.push({
               functionCall: fc,

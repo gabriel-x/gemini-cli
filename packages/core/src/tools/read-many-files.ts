@@ -504,16 +504,40 @@ export class ReadManyFilesTool extends BaseDeclarativeTool<
     super(
       ReadManyFilesTool.Name,
       'ReadManyFiles',
-      `Reads content from multiple files specified by glob patterns within a configured target directory. For text files, it concatenates their content into a single string. It is primarily designed for text-based files. However, it can also process image (e.g., .png, .jpg) and PDF (.pdf) files if their file names or extensions are explicitly included in the 'include' argument. For these explicitly requested non-text files, their data is read and included in a format suitable for model consumption (e.g., base64 encoded).
+      `Reads content from multiple files specified by glob patterns and concatenates them into a single response.
 
-This tool is useful when you need to understand or analyze a collection of files, such as:
-- Getting an overview of a codebase or parts of it (e.g., all TypeScript files in the 'src' directory).
-- Finding where specific functionality is implemented if the user asks broad questions about code.
-- Reviewing documentation files (e.g., all Markdown files in the 'docs' directory).
-- Gathering context from multiple configuration files.
-- When the user asks to "read all files in X directory" or "show me the content of all Y files".
+## When to use
+- To get an overview of a codebase or directory structure.
+- To analyze multiple related files simultaneously.
+- To review all documentation or configuration files.
+- When the user asks to "read all files in X directory" or "show all Y files".
 
-Use this tool when the user's query implies needing the content of several files simultaneously for context, analysis, or summarization. For text files, it uses default UTF-8 encoding and a '--- {filePath} ---' separator between file contents. The tool inserts a '--- End of content ---' after the last file. Ensure glob patterns are relative to the target directory. Glob patterns like 'src/**/*.js' are supported. Avoid using for single files if a more specific single-file reading tool is available, unless the user specifically requests to process a list containing just one file via this tool. Other binary files (not explicitly requested as image/PDF) are generally skipped. Default excludes apply to common non-text files (except for explicitly requested images/PDFs) and large dependency directories unless 'useDefaultExcludes' is false.`,
+## When NOT to use
+- For reading a single file (use \`read_file\` instead).
+- For searching file contents (use \`grep\` instead).
+- For listing filenames only (use \`ls\` or \`glob\` instead).
+
+## Usage Rules
+- **ALWAYS** call this tool with a JSON object containing an \`include\` property (REQUIRED).
+- The \`include\` property **MUST** be an array of glob patterns or paths (minimum 1 item).
+- **OPTIONAL** parameters (4 total):
+  - \`exclude\`: Array of glob patterns to exclude.
+  - \`recursive\`: Boolean for recursive search (defaults to true).
+  - \`useDefaultExcludes\`: Boolean to apply default excludes like node_modules (defaults to true).
+  - \`file_filtering_options\`: Object with \`respect_git_ignore\` and \`respect_gemini_ignore\` booleans.
+- Content is concatenated with '--- {filePath} ---' separators.
+- Images and PDFs are included only if explicitly requested by name or extension.
+
+## Example (JSON)
+{
+  "include": ["src/**/*.ts"]
+}
+
+Or with exclusions:
+{
+  "include": ["**/*.md"],
+  "exclude": ["node_modules/**", "**/README.md"]
+}`,
       Kind.Read,
       parameterSchema,
       true, // isOutputMarkdown
